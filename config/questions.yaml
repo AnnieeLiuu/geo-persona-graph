@@ -1,0 +1,25 @@
+# 試跑：美妝主題 10 題（中性問法；顯性組 = identity + 中性問題）
+topics:
+  - id: beauty
+    name: 美妝
+    questions:
+      - id: B01
+        text: 混合肌適合用什麼洗面乳？
+      - id: B02
+        text: 防曬乳要怎麼挑選？
+      - id: B03
+        text: 推薦哪些不容易脫妝的粉底液？
+      - id: B04
+        text: A 醇保養品新手要怎麼開始用？
+      - id: B05
+        text: 粉刺和毛孔粗大要怎麼改善？
+      - id: B06
+        text: 維他命 C 精華液有推薦的嗎？
+      - id: B07
+        text: 敏感肌可以用哪些保濕產品？
+      - id: B08
+        text: 卸妝油、卸妝水和卸妝膏差在哪？
+      - id: B09
+        text: 有哪些持久又不乾的唇膏？
+      - id: B10
+        text: 痘痘肌適合用什麼保養品？
