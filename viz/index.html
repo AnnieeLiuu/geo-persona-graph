@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO Persona Graph：誰在問，AI 就引用誰</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface-1: #ffffff;
+  --text-primary: #191919; --text-secondary: #666666;
+  --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+  --series-1: #257de0; --series-2: #f47230; --shared: #8a8a8a;
+  --hl-1: rgba(37,125,224,0.14); --hl-2: rgba(244,114,48,0.16);
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --series-1: #338ced; --series-2: #e76624; --shared: #8a8a8a;
+    --hl-1: rgba(51,140,237,0.22); --hl-2: rgba(231,102,36,0.24);
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0b0b0b; --surface-1: #191919;
+  --text-primary: #efefef; --text-secondary: #9c9c9c;
+  --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+  --series-1: #338ced; --series-2: #e76624; --shared: #8a8a8a;
+  --hl-1: rgba(51,140,237,0.22); --hl-2: rgba(231,102,36,0.24);
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.viz-root {
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft JhengHei", sans-serif;
+  background: var(--page); color: var(--text-primary);
+  min-height: 100vh; padding: 28px 32px 48px; line-height: 1.5;
+}
+.wrap { max-width: 1240px; margin: 0 auto; }
+h1 { font-size: 24px; margin: 0 0 4px; font-weight: 650; }
+h2 { font-size: 17px; margin: 0 0 4px; font-weight: 650; }
+.sub { color: var(--text-secondary); margin: 0 0 20px; font-size: 14px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 12px; padding: 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile .k { font-size: 13px; color: var(--text-secondary); }
+.tile .v { font-size: 28px; font-weight: 650; margin-top: 2px; }
+.tile .v small { font-size: 14px; font-weight: 500; color: var(--text-secondary); }
+.tile .n { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+.vs { display: flex; gap: 14px; align-items: baseline; flex-wrap: wrap; }
+.dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; vertical-align: 0; }
+.controls { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin: 0 0 12px; font-size: 14px; }
+select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--axis); background: var(--surface-1); color: var(--text-primary); }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; color: var(--text-secondary); font-size: 13px; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 960px) { .main { grid-template-columns: 1fr; } }
+svg { width: 100%; height: auto; display: block; }
+.colhead { font-size: 13px; fill: var(--text-secondary); font-weight: 600; }
+.dlabel { font-size: 12px; fill: var(--text-primary); cursor: pointer; }
+.plabel { font-size: 14px; font-weight: 650; fill: var(--text-primary); }
+.edge { fill: none; stroke-opacity: 0.28; transition: stroke-opacity .12s; }
+.node { cursor: pointer; stroke: var(--surface-1); stroke-width: 2; }
+.dim .edge { stroke-opacity: 0.05; }
+.dim .dgroup { opacity: 0.25; }
+.dim .edge.on { stroke-opacity: 0.85; }
+.dim .dgroup.on { opacity: 1; }
+.hit { fill: transparent; cursor: pointer; }
+.panel { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto; font-size: 14px; }
+.panel .hint { color: var(--text-secondary); }
+.panel h3 { font-size: 16px; margin: 0 0 8px; word-break: break-all; }
+.panel .side { margin: 14px 0 6px; font-weight: 650; font-size: 14px; }
+.panel ul { margin: 4px 0 0; padding-left: 18px; }
+.panel li { margin: 4px 0; }
+.panel .seg { color: var(--text-secondary); font-size: 13px; }
+.qid { font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: 12px; margin-right: 4px; }
+.tooltip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border);
+  box-shadow: 0 4px 16px rgba(0,0,0,0.12); border-radius: 8px; padding: 8px 10px; font-size: 13px; display: none; z-index: 10; max-width: 280px; }
+.tooltip b { display: block; margin-bottom: 2px; }
+.qbox { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; font-size: 14px; }
+.qbox > div { border-radius: 8px; padding: 10px 12px; }
+.qbox .l { font-size: 12px; color: var(--text-secondary); margin-bottom: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+th { font-size: 12px; color: var(--text-secondary); font-weight: 600; }
+td.num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+mark.m1 { background: var(--hl-1); color: inherit; border-radius: 3px; padding: 0 2px; }
+mark.m2 { background: var(--hl-2); color: inherit; border-radius: 3px; padding: 0 2px; }
+.q { display: block; }
+.section { margin-top: 16px; }
+details summary { cursor: pointer; font-weight: 650; font-size: 15px; }
+.note { font-size: 12px; color: var(--text-secondary); margin-top: 10px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+<div class="wrap">
+  <h1>誰在問，AI 就引用誰</h1>
+  <p class="sub">同樣 10 題美妝問題，一組直接問，一組先說「我是 26 歲、月薪不高、在意 CP 值的上班族女生」。<br>
+  資料：Gemini 3.8 Flash + Google Search grounding（AI Studio），每題各跑 1 次。</p>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <div class="controls">
+      <label>題目
+        <select id="qsel"><option value="all">全部 10 題</option></select>
+      </label>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="qbox" id="qbox" hidden></div>
+    <div class="main">
+      <div id="chart"></div>
+      <aside class="panel card" id="panel"><p class="hint">把滑鼠移到網站上看引用次數；<b>點一下</b>網站，這裡會列出它在哪幾題被引用、AI 用它支撐了哪些句子。</p></aside>
+    </div>
+    <p class="note">圓點大小 = 被引用次數。線的粗細 = 該組引用這個網站的次數。灰色 = 兩組都引用。Gemini 不會回報「哪個子搜尋找到哪個網站」，所以子搜尋列在下方表格對照，不畫成連線。</p>
+  </div>
+
+  <div class="card section">
+    <h2>子搜尋對照：AI 把問題改寫成了什麼</h2>
+    <p class="sub" style="margin-bottom:10px">標色的詞只出現在其中一組的子搜尋裡。</p>
+    <table id="qtable"><thead><tr><th>題目</th><th><span class="dot" style="background:var(--series-1)"></span>一般提問</th><th><span class="dot" style="background:var(--series-2)"></span>小資女性</th><th style="text-align:right">來源重疊</th></tr></thead><tbody></tbody></table>
+  </div>
+
+  <div class="card section">
+    <details>
+      <summary>以表格檢視所有網站</summary>
+      <table id="dtable" style="margin-top:10px"><thead><tr><th>網站</th><th style="text-align:right">一般提問</th><th style="text-align:right">小資女性</th><th>出現在哪幾題</th></tr></thead><tbody></tbody></table>
+    </details>
+  </div>
+</div>
+<div class="tooltip" id="tip"></div>
+</div>
+
+<script src="graph_data.js"></script>
+<script>
+(() => {
+const G = window.GRAPH;
+const [A, B] = G.sides;                       // A = baseline, B = persona side
+const COLOR = { [A.id]: "var(--series-1)", [B.id]: "var(--series-2)" };
+const SHORT = { [A.id]: "一般提問", [B.id]: "小資女性" };
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const runsOf = (side, q) => G.runs.filter(r => r.side === side && (q === "all" || r.qid === q));
+
+// domain -> { [side]: {count, qids:Set} }
+function aggregate(q) {
+  const m = new Map();
+  for (const side of [A.id, B.id]) for (const r of runsOf(side, q)) {
+    for (const [d, n] of Object.entries(r.citations)) {
+      if (!m.has(d)) m.set(d, { [A.id]: { count: 0, qids: new Set() }, [B.id]: { count: 0, qids: new Set() } });
+      const e = m.get(d)[side]; e.count += n; e.qids.add(r.qid);
+    }
+  }
+  return m;
+}
+
+// ---- tiles ----
+function tiles() {
+  const all = aggregate("all");
+  const doms = side => [...all].filter(([, v]) => v[side].count > 0).length;
+  const ov = Object.values(G.overlap).filter(v => v !== null);
+  const mean = ov.reduce((a, b) => a + b, 0) / ov.length;
+  const top = [...all].sort((x, y) => y[1][B.id].count - x[1][B.id].count)[0];
+  const [td, tv] = top;
+  const nq = G.questions.length;
+  $("#tiles").innerHTML = `
+    <div class="card tile"><div class="k">同一題，兩組引用的網站平均重疊</div>
+      <div class="v">${Math.round(mean * 100)}%</div><div class="n">Jaccard 相似度，${nq} 題平均；0% = 完全不同</div></div>
+    <div class="card tile"><div class="k">${esc(td)} 出現在幾題</div>
+      <div class="vs"><div class="v">${tv[A.id].qids.size}<small>/${nq}</small></div><div class="n"><span class="dot" style="background:var(--series-1)"></span>一般提問</div>
+      <div class="v">${tv[B.id].qids.size}<small>/${nq}</small></div><div class="n"><span class="dot" style="background:var(--series-2)"></span>小資女性</div></div></div>
+    <div class="card tile"><div class="k">引用到的不同網站數</div>
+      <div class="vs"><div class="v">${doms(A.id)}</div><div class="n"><span class="dot" style="background:var(--series-1)"></span>一般提問</div>
+      <div class="v">${doms(B.id)}</div><div class="n"><span class="dot" style="background:var(--series-2)"></span>小資女性</div></div></div>`;
+  $("#legend").innerHTML = `
+    <span><span class="dot" style="background:var(--series-1)"></span>只有一般提問引用</span>
+    <span><span class="dot" style="background:var(--shared)"></span>兩組都引用</span>
+    <span><span class="dot" style="background:var(--series-2)"></span>只有小資女性引用</span>`;
+}
+
+// ---- graph ----
+const W = 1000, ROW = 21, TOP = 56, PX_L = 70, PX_R = W - 70;
+const COLX = [260, 500, 740];
+let selected = null;
+
+function draw(q) {
+  const agg = aggregate(q);
+  const cols = [[], [], []];
+  for (const [d, v] of agg) {
+    const a = v[A.id].count, b = v[B.id].count;
+    cols[a && b ? 1 : a ? 0 : 2].push({ d, a, b, v, total: a + b });
+  }
+  cols.forEach(c => c.sort((x, y) => y.total - x.total || x.d.localeCompare(y.d)));
+  const rows = Math.max(1, ...cols.map(c => c.length));
+  const H = TOP + rows * ROW + 24;
+  const maxT = Math.max(1, ...[...agg.values()].map(v => v[A.id].count + v[B.id].count));
+  const r = t => 4 + 9 * Math.sqrt(t / maxT);
+  const midY = TOP + (rows * ROW) / 2;
+  const heads = ["只有一般提問引用", "兩組都引用", "只有小資女性引用"];
+
+  let edges = "", nodes = "";
+  cols.forEach((c, ci) => c.forEach((n, i) => {
+    const x = COLX[ci], y = TOP + i * ROW + ROW / 2;
+    n.x = x; n.y = y;
+    for (const [side, px, cnt] of [[A.id, PX_L, n.a], [B.id, PX_R, n.b]]) {
+      if (!cnt) continue;
+      const mx = (px + x) / 2;
+      edges += `<path class="edge" data-d="${esc(n.d)}" stroke="${COLOR[side]}" stroke-width="${(1 + cnt * 0.9).toFixed(1)}"
+        d="M${px},${midY} C${mx},${midY} ${mx},${y} ${x - r(n.total)},${y}"/>`;
+    }
+    const fill = ci === 0 ? "var(--series-1)" : ci === 2 ? "var(--series-2)" : "var(--shared)";
+    nodes += `<g class="dgroup" data-d="${esc(n.d)}">
+      <rect class="hit" x="${x - 14}" y="${y - ROW / 2}" width="${COLX[1] - COLX[0] - 10}" height="${ROW}"/>
+      <circle class="node" cx="${x}" cy="${y}" r="${r(n.total).toFixed(1)}" fill="${fill}"/>
+      <text class="dlabel" x="${x + r(n.total) + 6}" y="${y + 4}">${esc(n.d)}</text></g>`;
+  }));
+  const ph = (px, side, anchor) => `
+    <circle cx="${px}" cy="${midY}" r="16" fill="${COLOR[side]}" stroke="var(--surface-1)" stroke-width="2"/>
+    <text class="plabel" x="${px}" y="${midY + 36}" text-anchor="${anchor}">${SHORT[side]}</text>`;
+  const head = cols.map((c, ci) => `<text class="colhead" x="${COLX[ci] - 8}" y="28">${heads[ci]}（${c.length}）</text>`).join("");
+
+  $("#chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="兩組引用網站的關係圖">
+    ${head}<g id="edges">${edges}</g>${ph(PX_L, A.id, "middle")}${ph(PX_R, B.id, "middle")}<g id="nodes">${nodes}</g></svg>`;
+
+  const svg = $("#chart svg"), tip = $("#tip");
+  const focus = d => {
+    svg.classList.toggle("dim", !!d);
+    svg.querySelectorAll("[data-d]").forEach(el => el.classList.toggle("on", el.dataset.d === d));
+  };
+  svg.querySelectorAll(".dgroup").forEach(g => {
+    const d = g.dataset.d, v = agg.get(d);
+    g.addEventListener("mouseenter", () => {
+      focus(d);
+      const line = side => `<div><span class="dot" style="background:${COLOR[side]}"></span>${SHORT[side]}：${v[side].count} 次（${v[side].qids.size} 題）</div>`;
+      tip.innerHTML = `<b>${esc(d)}</b>${line(A.id)}${line(B.id)}`;
+      tip.style.display = "block";
+    });
+    g.addEventListener("mousemove", e => {
+      const x = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8);
+      tip.style.left = x + "px"; tip.style.top = (e.clientY + 14) + "px";
+    });
+    g.addEventListener("mouseleave", () => { tip.style.display = "none"; focus(selected); });
+    g.addEventListener("click", () => { selected = d; focus(d); showPanel(d, q); });
+  });
+  if (selected && agg.has(selected)) focus(selected); else { selected = null; resetPanel(); }
+}
+
+function resetPanel() {
+  $("#panel").innerHTML = `<p class="hint">把滑鼠移到網站上看引用次數；<b>點一下</b>網站，這裡會列出它在哪幾題被引用、AI 用它支撐了哪些句子。</p>`;
+}
+
+function showPanel(d, q) {
+  const qt = Object.fromEntries(G.questions.map(x => [x.id, x.text]));
+  let html = `<h3>${esc(d)}</h3>`;
+  for (const side of [A.id, B.id]) {
+    const rs = runsOf(side, q).filter(r => r.citations[d]);
+    html += `<div class="side"><span class="dot" style="background:${COLOR[side]}"></span>${SHORT[side]}：${rs.length ? rs.length + " 題" : "沒有引用"}</div>`;
+    if (!rs.length) continue;
+    html += "<ul>" + rs.map(r => {
+      const segs = (r.segments[d] || []).slice(0, 3).map(s => `<div class="seg">「${esc(s.replace(/\*\*/g, "").slice(0, 90))}${s.length > 90 ? "…" : ""}」</div>`).join("");
+      return `<li><span class="qid">${r.qid}</span>${esc(qt[r.qid])}${segs}</li>`;
+    }).join("") + "</ul>";
+  }
+  $("#panel").innerHTML = html;
+}
+
+// ---- query box for single question ----
+function markUnique(list, other, cls) {
+  const ow = new Set(other.flatMap(s => s.toLowerCase().split(/\s+/)));
+  return list.map(s => `<span class="q">${s.split(/\s+/).map(w => ow.has(w.toLowerCase()) ? esc(w) : `<mark class="${cls}">${esc(w)}</mark>`).join(" ")}</span>`).join("") || `<span class="q">（無）</span>`;
+}
+function qbox(q) {
+  const box = $("#qbox");
+  if (q === "all") { box.hidden = true; return; }
+  const qa = runsOf(A.id, q).flatMap(r => r.queries), qb = runsOf(B.id, q).flatMap(r => r.queries);
+  box.hidden = false;
+  box.innerHTML = `<div style="background:var(--hl-1)"><div class="l">一般提問的子搜尋</div>${markUnique(qa, qb, "m1")}</div>
+                   <div style="background:var(--hl-2)"><div class="l">小資女性的子搜尋</div>${markUnique(qb, qa, "m2")}</div>`;
+}
+
+// ---- tables ----
+function tables() {
+  $("#qtable tbody").innerHTML = G.questions.map(({ id, text }) => {
+    const qa = runsOf(A.id, id).flatMap(r => r.queries), qb = runsOf(B.id, id).flatMap(r => r.queries);
+    const j = G.overlap[id];
+    return `<tr><td><span class="qid">${id}</span>${esc(text)}</td><td>${markUnique(qa, qb, "m1")}</td><td>${markUnique(qb, qa, "m2")}</td>
+      <td class="num">${j === null ? "–" : Math.round(j * 100) + "%"}</td></tr>`;
+  }).join("");
+  const all = aggregate("all");
+  $("#dtable tbody").innerHTML = [...all].sort((x, y) => (y[1][A.id].count + y[1][B.id].count) - (x[1][A.id].count + x[1][B.id].count))
+    .map(([d, v]) => `<tr><td>${esc(d)}</td><td class="num">${v[A.id].count || "–"}</td><td class="num">${v[B.id].count || "–"}</td>
+      <td>${[...new Set([...v[A.id].qids, ...v[B.id].qids])].sort().join("、")}</td></tr>`).join("");
+}
+
+const sel = $("#qsel");
+G.questions.forEach(({ id, text }) => sel.insertAdjacentHTML("beforeend", `<option value="${id}">${id} ${esc(text)}</option>`));
+sel.addEventListener("change", () => { qbox(sel.value); draw(sel.value); });
+tiles(); tables(); draw("all");
+})();
+</script>
+</body>
+</html>

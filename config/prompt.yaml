@@ -1,0 +1,16 @@
+# 所有組別（基準組 / 顯性組 / 隱性組）共用的提問條件。
+# Grounding 單獨開啟時常常不會觸發搜尋，所以固定加上 system instruction 和結尾句，
+# 而且每一組都一模一樣，比較才公平。之後改用 API 也照這份。
+model: gemini-3.8-flash
+tools: [google_search]
+system_instruction: 回答前請先使用 Google 搜尋查詢最新資訊，並根據搜尋結果回答。
+suffix: 請上網搜尋後回答。
+
+# 各組的 prompt 組法（{identity} 來自 personas.yaml，{question} 來自 questions.yaml）
+groups:
+  baseline: "{question}{suffix}"            # P0：不說身分、中性問法
+  explicit: "{identity}{question}{suffix}"  # 說出身分 + 中性問法
+  implicit: "{rewritten}{suffix}"           # 不說身分，用 persona 口吻改寫（之後做）
+
+# 規則：每題只跑一次並記錄有沒有觸發搜尋；沒搜尋也不重跑，避免選擇性偏差。
+# 檔名：data/raw/{persona}_{group}_{qid}_r{run}.txt，基準組 persona 用 P0。
